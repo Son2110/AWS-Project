@@ -20,8 +20,6 @@ const DashboardPage = () => {
   const navigate = useNavigate();
   const { isDark } = useTheme();
   const [userName, setUserName] = useState("Loading...");
-  const [userGroups, setUserGroups] = useState([]);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [rooms, setRooms] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -33,6 +31,7 @@ const DashboardPage = () => {
 
   useEffect(() => {
     checkAuthAndFetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const checkAuthAndFetchData = async () => {
@@ -44,11 +43,8 @@ const DashboardPage = () => {
       }
 
       const userName = localStorage.getItem("userName") || "Unknown User";
-      const groups = JSON.parse(localStorage.getItem("userGroups") || "[]");
 
       setUserName(userName);
-      setUserGroups(groups);
-      setIsAdmin(groups.includes("Admin"));
       await fetchDashboardData();
     } catch (error) {
       console.error("Authentication error:", error);

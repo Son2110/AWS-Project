@@ -74,6 +74,7 @@ const OfficeDetailPage = () => {
     };
 
     fetchOfficeDetail();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orgAlias, officeId]);
 
   const formatDate = (timestamp) => {

@@ -26,7 +26,6 @@ const AdminDashboardPage = () => {
   // Get admin info from localStorage
   const adminName = localStorage.getItem("userName") || "Admin";
   const adminEmail = localStorage.getItem("userEmail") || "";
-  const userId = localStorage.getItem("userId");
   const orgAlias = localStorage.getItem("orgAlias") || "";
 
   useEffect(() => {

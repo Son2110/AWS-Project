@@ -8,7 +8,7 @@ import apiService from "../services/apiService";
 const parseJwt = (token) => {
   try {
     return JSON.parse(atob(token.split(".")[1]));
-  } catch (e) {
+  } catch {
     return null;
   }
 };
