@@ -1,0 +1,9 @@
+project_name             = "smart-office"
+environment              = "dev"
+aws_region               = "ap-southeast-1"
+allowed_origins          = "https://<CLOUDFRONT_DOMAIN>,http://localhost:5173"
+alert_email              = "alerts@example.com"
+monthly_budget_limit_usd = "5"
+anomaly_temp_max         = 35
+anomaly_humidity_max     = 85
+anomaly_cooldown_seconds = 900

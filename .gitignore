@@ -7,13 +7,35 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies & Build
 node_modules
 dist
 dist-ssr
+.venv
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environment & Secrets
 *.local
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+certs/
 
-# Editor directories and files
+# Terraform
+.terraform/
+.build/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl
+
+# Editor & OS directories
 .vscode/*
 !.vscode/extensions.json
 .idea

@@ -1,0 +1,20 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: smart-office-mosquitto
+    ports:
+      - "127.0.0.1:1883:1883"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    restart: unless-stopped
+
+  # Optional: build AWS's official open-source aws-emulator (CC0-1.0) locally.
+  # See local/README.md before enabling the "aws-emulator" profile.
+  aws-emulator:
+    profiles: ["aws-emulator"]
+    image: smart-office/aws-emulator:local
+    container_name: smart-office-aws-emulator
+    ports:
+      - "9297:9297"
+    restart: unless-stopped

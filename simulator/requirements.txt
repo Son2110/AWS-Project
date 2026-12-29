@@ -1,0 +1,4 @@
+# For AWS IoT Core mTLS X.509 mode
+awsiotsdk>=1.22.0
+# For local Eclipse Mosquitto MQTT mode (optional)
+paho-mqtt>=2.1.0

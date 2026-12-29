@@ -169,7 +169,7 @@ const CreateOfficeModal = ({
         payload.managerPassword = formData.managerPassword;
       }
 
-      const result = await apiService.createOfficeWithManager(payload);
+      await apiService.createOfficeWithManager(payload);
 
       setToast({
         show: true,
