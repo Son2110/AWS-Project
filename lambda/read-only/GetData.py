@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import boto3
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr, Key
 
 _LAMBDA_ROOT = str(Path(__file__).resolve().parents[1])
 if _LAMBDA_ROOT not in sys.path:
@@ -49,23 +49,28 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         region = os.environ.get("AWS_REGION", "ap-southeast-1")
         dynamodb = boto3.resource("dynamodb", region_name=region)
 
-        # Verify room ownership against caller's tenant before querying sensor history.
+        # Verify room ownership against caller's tenant and capture verified officeId to prevent cross-tenant log mixing.
         config_table = dynamodb.Table(os.environ["ROOM_CONFIG_TABLE"])
         office_id = params.get("officeId")
+        verified_office_id = None
         if office_id:
             room_item = config_table.get_item(Key={"roomId": room_id, "officeId": office_id}).get("Item")
             if not room_item or room_item.get("orgAlias") != token_org:
                 return json_response(403, {"message": "Forbidden: cross-tenant access denied"}, event, methods="GET,OPTIONS")
+            verified_office_id = room_item["officeId"]
         else:
             matches = config_table.query(KeyConditionExpression=Key("roomId").eq(room_id)).get("Items", [])
-            if not any(m.get("orgAlias") == token_org for m in matches):
+            tenant_match = next((m for m in matches if m.get("orgAlias") == token_org), None)
+            if not tenant_match:
                 return json_response(403, {"message": "Forbidden: cross-tenant access denied"}, event, methods="GET,OPTIONS")
+            verified_office_id = tenant_match["officeId"]
 
         table_name = os.environ.get("ROOM_LOG_TABLE") or os.environ["SENSOR_LOG_TABLE"]
         table = dynamodb.Table(table_name)
 
         resp = table.query(
             KeyConditionExpression=Key("roomId").eq(room_id),
+            FilterExpression=Attr("officeId").eq(verified_office_id),
             ScanIndexForward=False,
             Limit=limit,
         )

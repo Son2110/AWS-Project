@@ -3,34 +3,34 @@ locals {
 
   lambda_functions = {
     # Auth (8)
-    Signup                  = "auth/Signup.lambda_handler"
-    VerifySignup            = "auth/VerifySignup.lambda_handler"
-    ResendCode              = "auth/ResendCode.lambda_handler"
-    Login                   = "auth/Login.lambda_handler"
-    Logout                  = "auth/Logout.lambda_handler"
-    ForgotPassword          = "auth/ForgotPassword.lambda_handler"
-    ConfirmPassword         = "auth/ConfirmPassword.lambda_handler"
-    ChangeTemporaryPassword = "auth/ChangeTemporaryPassword.lambda_handler"
+    Signup                  = { handler = "auth/Signup.lambda_handler", role = "auth_public" }
+    VerifySignup            = { handler = "auth/VerifySignup.lambda_handler", role = "auth_public" }
+    ResendCode              = { handler = "auth/ResendCode.lambda_handler", role = "auth_public" }
+    Login                   = { handler = "auth/Login.lambda_handler", role = "auth_public" }
+    Logout                  = { handler = "auth/Logout.lambda_handler", role = "auth_public" }
+    ForgotPassword          = { handler = "auth/ForgotPassword.lambda_handler", role = "auth_public" }
+    ConfirmPassword         = { handler = "auth/ConfirmPassword.lambda_handler", role = "auth_public" }
+    ChangeTemporaryPassword = { handler = "auth/ChangeTemporaryPassword.lambda_handler", role = "auth_public" }
     # CRUD (4)
-    CreateOfficeAndManager = "crud/CreateOfficeAndManager.lambda_handler"
-    UpdateOfficeAndManager = "crud/UpdateOfficeAndManager.lambda_handler"
-    DeleteOfficeAndManager = "crud/DeleteOfficeAndManager.lambda_handler"
-    UpdateProfile          = "crud/UpdateProfile.lambda_handler"
+    CreateOfficeAndManager = { handler = "crud/CreateOfficeAndManager.lambda_handler", role = "admin_crud" }
+    UpdateOfficeAndManager = { handler = "crud/UpdateOfficeAndManager.lambda_handler", role = "admin_crud" }
+    DeleteOfficeAndManager = { handler = "crud/DeleteOfficeAndManager.lambda_handler", role = "admin_crud" }
+    UpdateProfile          = { handler = "crud/UpdateProfile.lambda_handler", role = "admin_crud" }
     # Read-only (5)
-    ListOfficeAndManager = "read-only/ListOfficeAndManager.lambda_handler"
-    GetOfficeDetail      = "read-only/GetOfficeDetail.lambda_handler"
-    ListRoom             = "read-only/ListRoom.lambda_handler"
-    GetRoomConfig        = "read-only/GetRoomConfig.lambda_handler"
-    GetData              = "read-only/GetData.lambda_handler"
+    ListOfficeAndManager = { handler = "read-only/ListOfficeAndManager.lambda_handler", role = "read_only" }
+    GetOfficeDetail      = { handler = "read-only/GetOfficeDetail.lambda_handler", role = "read_only" }
+    ListRoom             = { handler = "read-only/ListRoom.lambda_handler", role = "read_only" }
+    GetRoomConfig        = { handler = "read-only/GetRoomConfig.lambda_handler", role = "read_only" }
+    GetData              = { handler = "read-only/GetData.lambda_handler", role = "read_only" }
     # IoT (5)
-    CreateRoomConfig = "iot/CreateRoomConfig.lambda_handler"
-    DeleteRoomConfig = "iot/DeleteRoomConfig.lambda_handler"
-    UpdateRoomConfig = "iot/UpdateRoomConfig.lambda_handler"
-    HandleTelemetry  = "iot/HandleTelemetry.lambda_handler"
-    StreamRoomConfig = "iot/StreamRoomConfig.lambda_handler"
+    CreateRoomConfig = { handler = "iot/CreateRoomConfig.lambda_handler", role = "iot_control" }
+    DeleteRoomConfig = { handler = "iot/DeleteRoomConfig.lambda_handler", role = "iot_control" }
+    UpdateRoomConfig = { handler = "iot/UpdateRoomConfig.lambda_handler", role = "iot_control" }
+    HandleTelemetry  = { handler = "iot/HandleTelemetry.lambda_handler", role = "iot_control" }
+    StreamRoomConfig = { handler = "iot/StreamRoomConfig.lambda_handler", role = "iot_control" }
     # Automation (2)
-    AutomationSetup   = "automation/AutomationSetup.lambda_handler"
-    AutomationHandler = "automation/AutomationHandler.lambda_handler"
+    AutomationSetup   = { handler = "automation/AutomationSetup.lambda_handler", role = "automation" }
+    AutomationHandler = { handler = "automation/AutomationHandler.lambda_handler", role = "automation" }
   }
 
   common_lambda_env = {
@@ -62,9 +62,9 @@ resource "aws_lambda_function" "handlers" {
   for_each = local.lambda_functions
 
   function_name    = "${var.project_name}-${var.environment}-${each.key}"
-  role             = aws_iam_role.lambda_exec.arn
+  role             = aws_iam_role.lambda_domain[each.value.role].arn
   runtime          = var.lambda_runtime
-  handler          = each.value
+  handler          = each.value.handler
   filename         = data.archive_file.lambda_bundle.output_path
   source_code_hash = data.archive_file.lambda_bundle.output_base64sha256
   timeout          = 15
@@ -79,8 +79,11 @@ resource "aws_lambda_function" "handlers" {
     )
   }
 
-  dead_letter_config {
-    target_arn = aws_sqs_queue.async_dlq.arn
+  dynamic "dead_letter_config" {
+    for_each = contains(["iot_control", "automation"], each.value.role) ? [1] : []
+    content {
+      target_arn = aws_sqs_queue.async_dlq.arn
+    }
   }
 }
 

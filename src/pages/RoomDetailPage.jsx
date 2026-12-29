@@ -64,6 +64,7 @@ const RoomDetailPage = () => {
     fetchRoomData();
     const interval = setInterval(fetchRoomData, 120000);
     return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId]);
 
   const fetchRoomData = async () => {

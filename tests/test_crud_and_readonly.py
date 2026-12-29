@@ -152,6 +152,14 @@ def test_office_and_manager_crud_flow() -> None:
     )
     assert update_res["statusCode"] == 200
 
+    # Seed a room attached to the office to verify DELETE_OFFICE cascades cleanly.
+    ddb = boto3.resource("dynamodb", region_name="ap-southeast-1")
+    ddb.Table("RoomConfigTable").put_item(
+        Item={"roomId": "cascade-r1", "officeId": office_id, "orgAlias": "acme", "thingName": "HQ_cascade-r1"}
+    )
+    iot = boto3.client("iot", region_name="ap-southeast-1")
+    iot.create_thing(thingName="HQ_cascade-r1")
+
     del_res = DeleteOfficeAndManager.lambda_handler(
         auth_event(
             groups="Admin",
@@ -162,6 +170,8 @@ def test_office_and_manager_crud_flow() -> None:
         None,
     )
     assert del_res["statusCode"] == 200
+    assert json.loads(del_res["body"])["deletedRooms"] == 1
+    assert "Item" not in ddb.Table("RoomConfigTable").get_item(Key={"roomId": "cascade-r1", "officeId": office_id})
 
 
 @mock_aws
@@ -229,7 +239,9 @@ def test_list_room_uses_gsi_and_get_data_caps_limit() -> None:
 
     log_table = ddb.Table("RoomLogTable")
     for ts in range(1, 5):
-        log_table.put_item(Item={"roomId": "r1", "timestamp": ts, "temperature": 25})
+        log_table.put_item(Item={"roomId": "r1", "officeId": "off-1", "timestamp": ts, "temperature": 25})
+    # Another tenant's log sharing the same roomId must NOT leak into off-1 results.
+    log_table.put_item(Item={"roomId": "r1", "officeId": "off-2", "timestamp": 99, "temperature": 42})
 
     # Cross-tenant sensor log read is denied.
     cross_log = GetData.lambda_handler(
@@ -243,4 +255,6 @@ def test_list_room_uses_gsi_and_get_data_caps_limit() -> None:
         None,
     )
     assert data_res["statusCode"] == 200
-    assert json.loads(data_res["body"])["data_count"] == 4
+    data_body = json.loads(data_res["body"])
+    assert data_body["data_count"] == 4
+    assert all(item["officeId"] == "off-1" for item in data_body["data"])

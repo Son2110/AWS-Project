@@ -1,4 +1,4 @@
-"""Delete an office (and its manager) or a manager record (Admin only)."""
+"""Delete an office (cascading to rooms, IoT Things, EventBridge rules & manager) or a manager."""
 
 from __future__ import annotations
 
@@ -15,9 +15,11 @@ _LAMBDA_ROOT = str(Path(__file__).resolve().parents[1])
 if _LAMBDA_ROOT not in sys.path:
     sys.path.insert(0, _LAMBDA_ROOT)
 
+from automation.AutomationSetup import delete_schedule_rules  # noqa: E402
 from common.auth import authorize_request  # noqa: E402
 from common.logger import log_event  # noqa: E402
 from common.response import json_response, options_response  # noqa: E402
+from iot.DeleteRoomConfig import _cleanup_iot_thing  # noqa: E402
 
 
 def _is_admin_user(cognito: Any, user_pool_id: str | None, email: str | None) -> bool:
@@ -43,6 +45,40 @@ def _remove_cognito_manager(cognito: Any, user_pool_id: str | None, email: str |
             cognito.admin_delete_user(UserPoolId=user_pool_id, Username=email)
         except Exception as exc:
             log_event("WARN", "Failed deleting Cognito user", error=str(exc))
+
+
+def _cascade_delete_office_rooms(
+    dynamodb: Any,
+    region: str,
+    org_alias: str,
+    office_id: str,
+) -> int:
+    room_table_name = os.environ.get("ROOM_CONFIG_TABLE")
+    if not room_table_name:
+        return 0
+
+    room_table = dynamodb.Table(room_table_name)
+    rooms = room_table.query(
+        IndexName="officeId-roomId-index",
+        KeyConditionExpression=Key("officeId").eq(office_id),
+    ).get("Items", [])
+
+    events_client = boto3.client("events", region_name=region)
+    iot_client = boto3.client("iot", region_name=region)
+    deleted = 0
+
+    for room in rooms:
+        if room.get("orgAlias") and room.get("orgAlias") != org_alias:
+            continue
+        room_id = room["roomId"]
+        thing_name = room.get("thingName")
+        delete_schedule_rules(events_client, room_id, office_id)
+        if thing_name:
+            _cleanup_iot_thing(iot_client, thing_name)
+        room_table.delete_item(Key={"roomId": room_id, "officeId": office_id})
+        deleted += 1
+
+    return deleted
 
 
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
@@ -78,6 +114,8 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             if not office:
                 return json_response(404, {"message": "Office not found"}, event, methods="DELETE,OPTIONS")
 
+            deleted_rooms = _cascade_delete_office_rooms(dynamodb, region, org_alias, office_id)
+
             delete_manager = bool(body.get("deleteManager", True))
             if delete_manager:
                 managers = manager_table.query(
@@ -90,10 +128,19 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
                     _remove_cognito_manager(cognito, user_pool_id, mgr.get("managerEmail"))
 
             office_table.delete_item(Key={"orgAlias": org_alias, "entityId": entity_id})
-            log_event("INFO", "Deleted office", orgAlias=org_alias, officeId=office_id)
+            log_event(
+                "INFO",
+                "Deleted office",
+                orgAlias=org_alias,
+                officeId=office_id,
+                deletedRooms=deleted_rooms,
+            )
             return json_response(
                 200,
-                {"message": "Office and manager deleted successfully"},
+                {
+                    "message": "Office and manager deleted successfully",
+                    "deletedRooms": deleted_rooms,
+                },
                 event,
                 methods="DELETE,OPTIONS",
             )
